@@ -1,0 +1,55 @@
+name: Fork Simulator Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [personal-ios]
+    paths:
+      - .github/workflows/fork-simulator.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-simulator-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  simulator:
+    runs-on: xcode-27
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Select the upstream Xcode version and fetch dependencies
+        run: |
+          set -euo pipefail
+          xcode_version=$(jq -r .xcode versions.json)
+          sudo xcode-select --switch "/Applications/Xcode_${xcode_version}.app/Contents/Developer"
+          xcodebuild -version
+          git submodule update --init --recursive --depth 1 --jobs 4
+          df -h "$GITHUB_WORKSPACE"
+
+      - name: Build the Simulator app with Telegram's sample API configuration
+        run: |
+          set -euo pipefail
+          jq '.bundle_id = "com.adntgv.messagingpreview.simulator" |
+              .team_id = "0000000000" |
+              .app_specific_url_scheme = "messagingpreview-simulator"' \
+            build-system/template_minimal_development_configuration.json > "$RUNNER_TEMP/telegram-simulator.json"
+          python3 -u build-system/Make/Make.py build \
+            --configurationPath="$RUNNER_TEMP/telegram-simulator.json" \
+            --xcodeManagedCodesigning \
+            --disableProvisioningProfiles \
+            --configuration=debug_sim_arm64 \
+            --buildNumber="$GITHUB_RUN_NUMBER"
+          cp bazel-bin/Telegram/Telegram.ipa "$RUNNER_TEMP/Telegram-Simulator.zip"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: Telegram-Simulator
+          path: ${{ runner.temp }}/Telegram-Simulator.zip
+          if-no-files-found: error
+          retention-days: 7
