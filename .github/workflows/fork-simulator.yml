@@ -32,11 +32,13 @@ jobs:
           git submodule update --init --recursive --depth 1 --jobs 4
           df -h "$GITHUB_WORKSPACE"
 
-      - name: Build the Simulator app with Telegram's sample API configuration
+      - name: Build Quiet Relay for Simulator
         run: |
           set -euo pipefail
           jq '.bundle_id = "com.adntgv.messagingpreview.simulator" |
               .team_id = "0000000000" |
+              .api_id = 0 |
+              .api_hash = "00000000000000000000000000000000" |
               .app_specific_url_scheme = "messagingpreview-simulator"' \
             build-system/template_minimal_development_configuration.json > "$RUNNER_TEMP/telegram-simulator.json"
           python3 -u build-system/Make/Make.py build \

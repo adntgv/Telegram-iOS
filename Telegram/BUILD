@@ -66,6 +66,9 @@ load("@build_bazel_rules_apple//apple:resources.bzl",
     "swift_intent_library",
 )
 
+is_quiet_relay = telegram_bundle_id in ["com.adntgv.quietrelay", "com.adntgv.messagingpreview.simulator"]
+app_display_name = "Quiet Relay" if is_quiet_relay else "Telegram"
+
 config_setting(
     name = "debug",
     values = {
@@ -293,11 +296,28 @@ filegroup(
     ], exclude = ["Telegram-iOS/*.lproj/**/.*"]),
 )
 
+localized_app_name_languages = ["ar", "ko"]
+
+[
+    genrule(
+        name = "QuietRelayInfoPlistStrings_{}".format(language),
+        srcs = ["Telegram-iOS/{}.lproj/InfoPlist.strings".format(language)],
+        outs = ["QuietRelay/{}.lproj/InfoPlist.strings".format(language)],
+        cmd = "sed '/^\"CFBundleDisplayName\"[[:space:]]*=/d' \"$<\" > \"$@\"",
+    ) for language in localized_app_name_languages
+]
+
 filegroup(
     name = "InfoPlistStringResources",
-    srcs = glob([
-        "Telegram-iOS/*.lproj/InfoPlist.strings",
-    ], exclude = ["Telegram-iOS/*.lproj/**/.*"]),
+    srcs = glob(
+        ["Telegram-iOS/*.lproj/InfoPlist.strings"],
+        exclude = ["Telegram-iOS/{}.lproj/InfoPlist.strings".format(language) for language in localized_app_name_languages] if is_quiet_relay else [],
+    ) + ([":QuietRelayInfoPlistStrings_{}".format(language) for language in localized_app_name_languages] if is_quiet_relay else []),
+)
+
+filegroup(
+    name = "QuietRelayIcon",
+    srcs = glob(["Telegram-iOS/QuietRelay.xcassets/QuietRelay.appiconset/*"]),
 )
 
 filegroup(
@@ -643,8 +663,8 @@ plist_fragment(
     template =
     """
     <key>CFBundleDisplayName</key>
-    <string>Telegram</string>
-    """
+    <string>{app_display_name}</string>
+    """.format(app_display_name = app_display_name),
 )
 
 plist_fragment(
@@ -1803,17 +1823,16 @@ plist_fragment(
     <key>CFBundleDevelopmentRegion</key>
     <string>en</string>
     <key>CFBundleDisplayName</key>
-    <string>Telegram</string>
+    <string>{app_display_name}</string>
     <key>CFBundleIdentifier</key>
     <string>{telegram_bundle_id}</string>
     <key>CFBundleName</key>
-    <string>Telegram</string>
+    <string>{app_display_name}</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleSignature</key>
     <string>????</string>
-    <key>ITSAppUsesNonExemptEncryption</key>
-    <false/>
+    {encryption_declaration}
     <key>LSApplicationQueriesSchemes</key>
     <array>
         <string>instagram</string>
@@ -1984,6 +2003,8 @@ plist_fragment(
     <true/>
     """.format(
         telegram_bundle_id = telegram_bundle_id,
+        app_display_name = app_display_name,
+        encryption_declaration = "" if is_quiet_relay else "<key>ITSAppUsesNonExemptEncryption</key><false/>",
     )
 )
 
@@ -2049,8 +2070,8 @@ ios_application(
         ":RequiredDeviceCapabilitiesPlist",
         ":UrlTypesInfoPlist",
     ],
-    app_icons = [ ":{}_icon".format(name) for name in composer_icon_folders ],
-    alternate_icons = [
+    app_icons = [":QuietRelayIcon"] if is_quiet_relay else [":{}_icon".format(name) for name in composer_icon_folders],
+    alternate_icons = [] if is_quiet_relay else [
         ":{}".format(name) for name in alternate_icon_folders
     ],
     resources = [
